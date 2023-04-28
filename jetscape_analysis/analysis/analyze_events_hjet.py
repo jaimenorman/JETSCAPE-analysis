@@ -4,28 +4,11 @@
   Class to analyze a single JETSCAPE parquet output file,
   and write out a new parquet file containing calculated observables
 
-  For AA, must perform hole subtraction:
-    For hadron observables:
-      We save spectra for positive/negative particles separately, then subtract at histogram-level in plotting script
-    For jets we find three different collections of jets:
-      (1) Using shower+recoil particles, with constituent subtraction
-           - No further hole subtraction necessary
-      (2) Using shower+recoil particles, with standard recombiner
-          In this case, observable-specific hole subtraction necessary
-          We consider three different classes of jet observables:
-           (i) Jet pt-like observables -- subtract holes within R
-           (ii) Additive substructure -- subtract holes within R
-           (iii) Non-additive substructure -- correct the jet pt only
-          We also save unsubtracted histograms for comparison (although for substructure we still correct pt)
-      (3) Using shower+recoil+hole particles, with negative recombiner
-          In this case, observable-specific hole subtraction necessary
-          We consider three different classes of jet observables:
-           (i) Jet pt-like observables -- no further hole subtraction
-           (ii) Additive substructure -- subtract holes within R
-           (iii) Non-additive substructure -- no further hole subtraction
+  This analysis performs studies related the recoil jet analysis to study
+  the surface bias of jet and hadron production
 
-  Author: James Mulligan (james.mulligan@berkeley.edu)
-  Author: Raymond Ehlers (raymond.ehlers@cern.ch)
+  Author: Jaime Norman
+  class based on analyze_events_STAT.py
   """
 
 from __future__ import print_function
