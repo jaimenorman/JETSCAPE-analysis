@@ -54,6 +54,10 @@ sqrt_s: 5020
 power: 4.
 pt_ref: 10.
 
+
+frac_hadron_pt_hat: 1.5
+frac_jet_pt_hat: 3
+
 # General jet finding parameters
 jet_R: [0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0]
 min_jet_pt: 20.

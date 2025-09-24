@@ -47,6 +47,9 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
                                                          **kwargs)
         # Initialize config file
         self.initialize_user_config()
+        self.is_analyse_hadrons = True
+        if "final_state_partons" in input_file:
+            self.is_analyse_hadrons = False
 
         print(self)
 
@@ -60,15 +63,20 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
             config = yaml.safe_load(stream)
 
         self.sqrts = config['sqrt_s']
-        self.output_file = f'observables'
         # Update the output_file to contain the labeling in the final_state_hadrons file.
         # We use this naming convention as the flag for whether we should attempt to rename it.
         if "final_state_hadrons" in self.input_file_hadrons:
+            self.output_file = f'observables_hadrons'
             _input_filename = Path(self.input_file_hadrons).name
             # The filename will be something like "observables_0000_00.parquet", assuming
             # that the original name was "observables"
             self.output_file = _input_filename.replace("final_state_hadrons", self.output_file)
             #print(f'Updated output_file name to "{self.output_file}" in order to add identifying indices.')
+        # do the same for final state parton file if running on this
+        if "final_state_partons" in self.input_file_hadrons:
+            self.output_file = f'observables_partons'
+            _input_filename = Path(self.input_file_hadrons).name
+            self.output_file = _input_filename.replace("final_state_partons", self.output_file)
 
         # Load observable blocks
         self.hadron_observables = config['hadron']
@@ -83,6 +91,10 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
             self.semi_inclusive_chjet_observables = config['semi_inclusive_chjet']
         if 'dijet' in config:
             self.dijet_observables = config['dijet']
+
+        # pt hat selection
+        self.frac_hadron_pt_hat = config['frac_hadron_pt_hat']
+        self.frac_jet_pt_hat = config['frac_jet_pt_hat']
 
         # General jet finding parameters
         self.jet_R = config['jet_R']
@@ -105,6 +117,12 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
     # ---------------------------------------------------------------
     def initialize_user_output_objects(self):
 
+        # PtHat
+        hname = 'hPtHatFractionChHadronPt'
+        h = ROOT.TH2F(hname, hname, 16, 0, 4, 400, 0 , 100)
+        h.Sumw2()
+        setattr(self, hname, h)
+
         # Hadron histograms
         hname = 'hChHadronPt'
         h = ROOT.TH1F(hname, hname, 100, 0, 100)
@@ -112,6 +130,11 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
         setattr(self, hname, h)
 
         hname = 'hPtHat'
+        h = ROOT.TH1F(hname, hname, 100, 0, 500)
+        h.Sumw2()
+        setattr(self, hname, h)
+
+        hname = 'hPtHatNoWeight'
         h = ROOT.TH1F(hname, hname, 100, 0, 500)
         h.Sumw2()
         setattr(self, hname, h)
@@ -131,6 +154,46 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
         h.Sumw2()
         setattr(self, hname, h)
 
+        hname = 'hVertexXYHadron_5_10'
+        h = ROOT.TH2F(hname, hname, 201, -20.05, 20.05, 201, -20.05, 20.05)
+        h.Sumw2()
+        setattr(self, hname, h)
+
+        hname = 'hVertexXYHadronRotated_5_10'
+        h = ROOT.TH2F(hname, hname, 201, -20.05, 20.05, 201, -20.05, 20.05)
+        h.Sumw2()
+        setattr(self, hname, h)
+
+        hname = 'hVertexXYHadron_10_20'
+        h = ROOT.TH2F(hname, hname, 201, -20.05, 20.05, 201, -20.05, 20.05)
+        h.Sumw2()
+        setattr(self, hname, h)
+
+        hname = 'hVertexXYHadronRotated_10_20'
+        h = ROOT.TH2F(hname, hname, 201, -20.05, 20.05, 201, -20.05, 20.05)
+        h.Sumw2()
+        setattr(self, hname, h)
+
+        hname = 'hVertexXYHadron_20_30'
+        h = ROOT.TH2F(hname, hname, 201, -20.05, 20.05, 201, -20.05, 20.05)
+        h.Sumw2()
+        setattr(self, hname, h)
+
+        hname = 'hVertexXYHadronRotated_20_30'
+        h = ROOT.TH2F(hname, hname, 201, -20.05, 20.05, 201, -20.05, 20.05)
+        h.Sumw2()
+        setattr(self, hname, h)
+
+        hname = 'hMomentumXYRHIC'
+        h = ROOT.TH2F(hname, hname, 160, -40, 40, 160, -40, 40)
+        h.Sumw2()
+        setattr(self, hname, h)
+
+        hname = 'hMomentumXYLHC'
+        h = ROOT.TH2F(hname, hname, 160, -160, 160, 160, -160, 160)
+        h.Sumw2()
+        setattr(self, hname, h)
+
         hname = 'hSumVertexXYPtHat'
         h = ROOT.TH2F(hname, hname, 100, 0, 20, 50,0,500)
         h.Sumw2()
@@ -142,7 +205,7 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
         setattr(self, hname, h)
 
         hname = 'hPtHatPtChHadron'
-        h = ROOT.TH2F(hname, hname, 50, 0, 500, 50,0,100)
+        h = ROOT.TH2F(hname, hname, 500, 0, 500, 200,0,100)
         h.Sumw2()
         setattr(self, hname, h)
 
@@ -157,20 +220,40 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
         setattr(self, hname, h)
 
         hname = 'hVertexXPtChHadronDirected'
-        h = ROOT.TH2F(hname, hname, 201,-20.05, 20.05, 50,0,100)
+        h = ROOT.TH2F(hname, hname, 101,-20.05, 20.05, 50,0,100)
         h.Sumw2()
         setattr(self, hname, h)
 
         hname = 'hVertexXPtChHadronRotate'
-        h = ROOT.TH2F(hname, hname, 201,-20.05, 20.05, 50,0,100)
+        h = ROOT.TH2F(hname, hname, 101,-20.05, 20.05, 50,0,100)
         h.Sumw2()
         setattr(self, hname, h)
 
+        hname = 'hVertexXPtChHadronRotateAll'
+        h = ROOT.TH2F(hname, hname, 201,-20.05, 20.05, 500,0,100)
+        h.Sumw2()
+        setattr(self, hname, h)
 
         for jet_collection_label in self.jet_collection_labels:
             for jetR in self.jet_R:
                 hname = f'hVertexXPtJetRotate_{jetR}{jet_collection_label}'
                 h = ROOT.TH2F(hname, hname, 201,-20.05, 20.05, 150,0,300)
+                h.Sumw2()
+                setattr(self, hname, h)
+                hname = f'hVertexXPtJetRotateAll_{jetR}{jet_collection_label}'
+                h = ROOT.TH2F(hname, hname, 201,-20.05, 20.05, 150,0,300)
+                h.Sumw2()
+                setattr(self, hname, h)
+                hname = f'hFragmentation_{jetR}{jet_collection_label}'
+                h = ROOT.TH2F(hname, hname, 60, 0, 300, 30, 0, 1)
+                h.Sumw2()
+                setattr(self, hname, h)
+                hname = f'hFragmentationLeading_{jetR}{jet_collection_label}'
+                h = ROOT.TH2F(hname, hname, 60, 0, 300, 30, 0, 1)
+                h.Sumw2()
+                setattr(self, hname, h)
+                hname = f'hFragmentationHadron_{jetR}{jet_collection_label}'
+                h = ROOT.TH2F(hname, hname, 60, 0, 300, 30, 0, 1)
                 h.Sumw2()
                 setattr(self, hname, h)
 
@@ -196,9 +279,17 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
                                                                      select_charged=True)
         fj_hadrons_negative_charged, pid_hadrons_negative_charged = self.fill_fastjet_constituents(event, select_status='-',
                                                                      select_charged=True)
+        # Create list of partons (positive plus negative)
+        fj_partons_positive, pid_partons_positive = self.fill_fastjet_constituents(event, select_status='+')
+        fj_partons_negative, pid_partons_negative = self.fill_fastjet_constituents(event, select_status='-')
+        #print('n partons = ',fj_partons.size())
+        #print('n hadrons = ',fj_hadrons_positive.size())
+        #print('is analyse hadrons = ',self.is_analyse_hadrons)
 
-
-        self.fill_hadron_histograms_fj(fj_hadrons_positive_charged, event)
+        if self.is_analyse_hadrons == True: 
+            self.fill_hadron_histograms_fj(fj_hadrons_positive_charged, event)
+        else:
+            self.fill_hadron_histograms_fj(fj_partons_positive, event)
 
 
         # Fill jet observables
@@ -221,13 +312,18 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
                 hadrons_negative_charged = fj_hadrons_negative_charged
 
             # Find jets and fill observables
-            self.fill_jet_observables(event, hadrons_positive, hadrons_negative,
-                                      hadrons_positive_charged, hadrons_negative_charged,
-                                      pid_hadrons_positive, pid_hadrons_negative,
-                                      pid_hadrons_positive_charged, pid_hadrons_negative_charged,
-                                      jet_collection_label=jet_collection_label)
-
-
+            if self.is_analyse_hadrons == True: 
+                self.fill_jet_observables(event, hadrons_positive, hadrons_negative,
+                                          hadrons_positive_charged, hadrons_negative_charged,
+                                          pid_hadrons_positive, pid_hadrons_negative,
+                                          pid_hadrons_positive_charged, pid_hadrons_negative_charged,
+                                          jet_collection_label=jet_collection_label)
+            else: 
+                self.fill_jet_observables(event, fj_partons_positive, fj_partons_negative,
+                                          fj_partons_positive, fj_partons_negative,
+                                          pid_partons_positive, pid_partons_negative,
+                                          pid_partons_positive, pid_partons_negative,
+                                          jet_collection_label=jet_collection_label)
 
 
     # ---------------------------------------------------------------
@@ -243,7 +339,9 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
             pt = hadron.momentum.pt()
 
             # Fill charged hadron histograms (pi+, K+, p+, Sigma+, Sigma-, Xi-, Omega-)
-            if abs(pid) in [211, 321, 2212, 3222, 3112, 3312, 3334]:
+            if self.is_analyse_hadrons == True and abs(pid) in [211, 321, 2212, 3222, 3112, 3312, 3334]:
+                getattr(self, 'hChHadronPt').Fill(pt, 1/pt) # Fill with weight 1/pt, to form 1/pt dN/dpt
+            else:
                 getattr(self, 'hChHadronPt').Fill(pt, 1/pt) # Fill with weight 1/pt, to form 1/pt dN/dpt
 
     # ---------------------------------------------------------------
@@ -262,10 +360,12 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
         x_vec = [1, 0]
 
         getattr(self, 'hPtHat').Fill(pt_hat, ev_weight) 
+        getattr(self, 'hPtHatNoWeight').Fill(pt_hat) 
         getattr(self, 'hVertexX').Fill(vertex_x, ev_weight) 
         getattr(self, 'hVertexY').Fill(vertex_y, ev_weight) 
         getattr(self, 'hVertexXY').Fill(vertex_x, vertex_y, ev_weight) 
-        getattr(self, 'hPtHat').Fill(pt_hat, ev_weight) 
+        #print('event pt_hat = ',pt_hat)
+        #print('size hadrons = ',hadrons.size())
 
         max_angle = 10
     
@@ -274,6 +374,10 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
 
             # Fill some basic hadron info
             pt = hadron.pt()
+            # reject pThat
+            #print('in loop - pt = ',pt,' pt_hat = ',pt_hat)
+            if pt > self.frac_hadron_pt_hat * pt_hat: 
+                continue
 
             px = hadron.px()
             py = hadron.py()
@@ -290,11 +394,16 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
             #print('angle between hadron and vertex = ',angle_vertex_hadron)
 
             # Fill charged hadron histograms (pi+, K+, p+, Sigma+, Sigma-, Xi-, Omega-)
+            getattr(self, 'hPtHatFractionChHadronPt').Fill(pt/pt_hat,pt,ev_weight) 
             getattr(self, 'hChHadronPt').Fill(pt, ev_weight) 
             getattr(self, 'hSumVertexXYPtHat').Fill(vertex_xy_squared, pt_hat, ev_weight) 
             getattr(self, 'hSumVertexXYPtChHadron').Fill(vertex_xy_squared, pt, ev_weight) 
             getattr(self, 'hPtHatPtChHadron').Fill(pt_hat, pt, ev_weight) 
             getattr(self, 'hSumVertexXYPtHatPtChHadron').Fill(vertex_xy_squared,pt_hat, pt, ev_weight) 
+
+            # hadron in momentum space
+            getattr(self, 'hMomentumXYLHC').Fill(px, py, ev_weight) 
+            getattr(self, 'hMomentumXYRHIC').Fill(px, py, ev_weight) 
 
             if angle_vertex_hadron < max_angle:
                 getattr(self, 'hSumVertexXYPtChHadronDirected').Fill(vertex_xy_squared, pt, ev_weight) 
@@ -303,20 +412,35 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
 
 
             # rotate axes such that particle travelling parallel to x axis
-            if px > 0:
-                px_rot = math.sqrt(px*px + py*py)
-            else:
-                px_rot = -math.sqrt(px*px + py*py)
+            #if px > 0:
+            #    px_rot = math.sqrt(px*px + py*py)
+            #else:
+            #    px_rot = -math.sqrt(px*px + py*py)
 
-            py_rot = 0.
-            angle_rot = math.atan(py/px)
-            vertex_x_rot = vertex_x * math.cos(angle_rot) + vertex_y * math.sin(angle_rot)
-            vertex_y_rot = -vertex_x * math.sin(angle_rot) + vertex_y * math.cos(angle_rot)
-            # print(' - non-rotated - px = ', px,' py = ',py,' vertex_x = ',vertex_x,' vertex_y = ', vertex_y)
-            # print('     - rotated - px = ', px_rot,' py = ',py_rot, ' vertex_x = ',vertex_x_rot,' vertex_y = ', vertex_y_rot, ' angle_rot = ',angle_rot)
+            #py_rot = 0.
+            #angle_rot = math.atan(py/px)
+            #vertex_x_rot = vertex_x * math.cos(angle_rot) + vertex_y * math.sin(angle_rot)
+            #vertex_y_rot = -vertex_x * math.sin(angle_rot) + vertex_y * math.cos(angle_rot)
+
+            px_rot, py_rot, vertex_x_rot, vertex_y_rot, angle_rot = rotate_axes(px, py, vertex_x, vertex_y)
+
+            #print(' - non-rotated - px = ', px,' py = ',py,' vertex_x = ',vertex_x,' vertex_y = ', vertex_y)
+            #print('     - rotated - px = ', px_rot,' py = ',py_rot, ' vertex_x = ',vertex_x_rot,' vertex_y = ', vertex_y_rot, ' angle_rot = ',angle_rot)
+            #print('   - rotated 2 - px = ', px_rot_2,' py = ',py_rot_2, ' vertex_x = ',vertex_x_rot_2,' vertex_y = ', vertex_y_rot_2, ' angle_rot = ',angle_rot_2)
             if abs(vertex_y_rot) < 2:
                 getattr(self, 'hVertexXPtChHadronRotate').Fill(vertex_x_rot, px_rot, ev_weight) 
+            getattr(self, 'hVertexXPtChHadronRotateAll').Fill(vertex_x_rot, px_rot, ev_weight) 
 
+            # vertex
+            if pt > 5 and pt < 10:
+                getattr(self, 'hVertexXYHadron_5_10').Fill(vertex_x, vertex_y, ev_weight) 
+                getattr(self, 'hVertexXYHadronRotated_5_10').Fill(vertex_x_rot, vertex_y_rot, ev_weight) 
+            if pt > 10 and pt < 20:
+                getattr(self, 'hVertexXYHadron_10_20').Fill(vertex_x, vertex_y, ev_weight) 
+                getattr(self, 'hVertexXYHadronRotated_10_20').Fill(vertex_x_rot, vertex_y_rot, ev_weight) 
+            if pt > 20 and pt < 30:
+                getattr(self, 'hVertexXYHadron_20_30').Fill(vertex_x, vertex_y, ev_weight) 
+                getattr(self, 'hVertexXYHadronRotated_20_30').Fill(vertex_x_rot, vertex_y_rot, ev_weight) 
 
     # ---------------------------------------------------------------
     # Fill jet observables
@@ -350,6 +474,7 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
         pt_hat = event.pt_hat
         vertex_x = event.vertex_x
         vertex_y = event.vertex_y
+        #print('jet function - pt hat = ',pt_hat)
 
         # Set the appropriate lists of hadrons to input to the jet finding
         if jet_collection_label in ['', '_shower_recoil', '_constituent_subtraction']:
@@ -359,6 +484,7 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
             hadrons_for_jet_finding = list(hadrons_positive) + list(hadrons_negative)
             hadrons_for_jet_finding_charged = list(hadrons_positive_charged) + list(hadrons_negative_charged)
 
+        #print('hadrons for JF size = ',hadrons_for_jet_finding.size())
         # Loop through specified jet R
         for jetR in self.jet_R:
 
@@ -374,6 +500,8 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
             cs = fj.ClusterSequence(hadrons_for_jet_finding, jet_def)
             jets = fj.sorted_by_pt(cs.inclusive_jets())
             jets_selected = jet_selector(jets)
+            #print('jets size = ',len(jets))
+            #print('jets selected size = ',len(jets_selected))
 
             # loop over jets
             for jet in jets_selected:
@@ -407,13 +535,17 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
                     jet_pt = jet_pt_uncorrected - negative_pt   # corrected pt: shower+recoil-holes
                     jet_px = jet_px_uncorrected - negative_px   # corrected pt: shower+recoil-holes
                     jet_py = jet_py_uncorrected - negative_py   # corrected pt: shower+recoil-holes
+                    jet_pt_uncorrected = jet.pt()               # uncorrected pt: shower+recoil
                     # rotate
-                    jet_px_rot, jet_py_rot, vertex_x_rot, vertex_y_rot = rotate_axes(jet_px, jet_py, vertex_x, vertex_y)
 
-                    if abs(vertex_y_rot) < 2:
+                jet_px_rot, jet_py_rot, vertex_x_rot, vertex_y_rot, angle_rot = rotate_axes(jet_px, jet_py, vertex_x, vertex_y)
 
-                        hname = f'hVertexXPtJetRotate_{jetR}{jet_collection_label}'
-                        getattr(self, hname).Fill(vertex_x_rot, jet_px_rot, ev_weight) 
+                if jet_pt > self.frac_jet_pt_hat * pt_hat: 
+                    continue
+                if abs(vertex_y_rot) < 2:
+
+                    hname = f'hVertexXPtJetRotate_{jetR}{jet_collection_label}'
+                    getattr(self, hname).Fill(vertex_x_rot, jet_px_rot, ev_weight) 
 
 
                     #print('corr  : jet pt = {:.2f} jet px = {:.2f} jet py = {:.2f} jet pt from xy = {:.2f}'.format(jet_pt, jet_px, jet_py, math.sqrt(jet_px*jet_px + jet_py*jet_py)))
@@ -421,7 +553,25 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
                     #print('not rotated: jet px = {:.2f} jet py = {:.2f} vertex x = {:.2f} vertex y = {:.2f}'.format(jet_px, jet_py, vertex_x, vertex_y))
                     #print('rotated:     jet px = {:.2f} jet py = {:.2f} vertex x = {:.2f} vertex y = {:.2f}'.format(jet_px_rot, jet_py_rot, vertex_x_rot, vertex_y_rot))
 
+                hname = f'hVertexXPtJetRotateAll_{jetR}{jet_collection_label}'
+                getattr(self, hname).Fill(vertex_x_rot, jet_px_rot, ev_weight) 
     
+                # fragmentation
+                leading_track_pt = 0.
+                #if jet.pt() > 10:
+                    #print("jet pt = ",jet.pt())
+                for constituent in jet.constituents():
+                    hname = f'hFragmentation_{jetR}{jet_collection_label}'
+                    getattr(self, hname).Fill(jet.pt(), constituent.pt() / jet.pt(), ev_weight) 
+                    if constituent.pt() > leading_track_pt:
+                        leading_track_pt = constituent.pt()
+                    hname = f'hFragmentationHadron_{jetR}{jet_collection_label}'
+                    getattr(self, hname).Fill(constituent.pt(), constituent.pt() / jet.pt(), ev_weight) 
+                    #if constituent.pt() > 10:
+                        #print("constituent pt = ", constituent.pt()," jet pt = ", jet.pt(), " constituent status = ", constituent.user_index() )
+                hname = f'hFragmentationLeading_{jetR}{jet_collection_label}'
+                getattr(self, hname).Fill(jet.pt(), leading_track_pt / jet.pt(), ev_weight) 
+
 
 
 
@@ -429,17 +579,19 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
 def rotate_axes(px, py, vertex_x, vertex_y):
 
     # rotate axes such that particle travelling parallel to x axis
-    if px > 0:
-        px_rot = math.sqrt(px*px + py*py)
-    else:
-        px_rot = -math.sqrt(px*px + py*py)
+    #if px > 0:
+    px_rot = math.sqrt(px*px + py*py)
+    #else:
 
     py_rot = 0.
-    angle_rot = math.atan(py/px)
+    if px > 0:
+        angle_rot = math.atan(py/px)
+    else:
+        angle_rot = math.atan(py/px) + np.pi
     vertex_x_rot = vertex_x * math.cos(angle_rot) + vertex_y * math.sin(angle_rot)
     vertex_y_rot = -vertex_x * math.sin(angle_rot) + vertex_y * math.cos(angle_rot)
 
-    return px_rot, py_rot, vertex_x_rot, vertex_y_rot
+    return px_rot, py_rot, vertex_x_rot, vertex_y_rot, angle_rot
 
 
 
