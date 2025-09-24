@@ -13,7 +13,7 @@ import numpy as np
 # Event class
 from event import event_ascii
 from reader import string_tokenizer
-import pyhepmc_ng
+import pyhepmc
 
 # Base class
 from reader import reader_base
@@ -155,8 +155,8 @@ class ReaderAscii(reader_base.ReaderBase):
         py = pt * np.sin(phi)
         pz = pt * np.sinh(eta)
         
-        four_vector = pyhepmc_ng.FourVector(px, py, pz, e)
-        particle = pyhepmc_ng.GenParticle(four_vector, id, status)
+        four_vector = pyhepmc.FourVector(px, py, pz, e)
+        particle = pyhepmc.GenParticle(four_vector, id, status)
         event.hadrons.append(particle)
 
     #---------------------------------------------------------------

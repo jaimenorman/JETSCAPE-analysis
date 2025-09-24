@@ -204,7 +204,7 @@ class AnalyzeJetscapeEvents_Base(common_base.CommonBase):
 
             # Get heavy ion attributes
             #heavy_ion = event.heavy_ion()
-            # However it seems that pyhepmc_ng doesn't implement any of these...
+            # However it seems that pyhepmc doesn't implement any of these...
             #print(dir(heavy_ion))
             #nColl = heavy_ion.Ncoll
             #nPart = heavy_ion.Npart_proj
@@ -245,7 +245,7 @@ class AnalyzeJetscapeEvents_Base(common_base.CommonBase):
     # ---------------------------------------------------------------
     # Get cross-section from last event JETSCAPE output file
     #
-    # It seems that pyhepmc_ng doesn't contain GenCrossSection, so we need to find it manually
+    # It seems that pyhepmc doesn't contain GenCrossSection, so we need to find it manually
     # Similarly, we find the cross-section manually for ascii format.
     # ---------------------------------------------------------------
     def cross_section(self):
