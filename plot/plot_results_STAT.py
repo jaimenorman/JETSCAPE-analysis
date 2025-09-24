@@ -120,7 +120,7 @@ class PlotResults(common_base.CommonBase):
             if 'dijet' in self.config:
                 self.plot_jet_observables(observable_type='dijet')
 
-        self.plot_event_qa()
+        #self.plot_event_qa()
 
         self.write_output_objects()
 
