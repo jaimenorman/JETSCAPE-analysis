@@ -313,13 +313,13 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
 
             # Find jets and fill observables
             if self.is_analyse_hadrons == True: 
-                self.fill_jet_observables(event, hadrons_positive, hadrons_negative,
+                self.find_jets_and_fill(event, hadrons_positive, hadrons_negative,
                                           hadrons_positive_charged, hadrons_negative_charged,
                                           pid_hadrons_positive, pid_hadrons_negative,
                                           pid_hadrons_positive_charged, pid_hadrons_negative_charged,
                                           jet_collection_label=jet_collection_label)
             else: 
-                self.fill_jet_observables(event, fj_partons_positive, fj_partons_negative,
+                self.find_jets_and_fill(event, fj_partons_positive, fj_partons_negative,
                                           fj_partons_positive, fj_partons_negative,
                                           pid_partons_positive, pid_partons_negative,
                                           pid_partons_positive, pid_partons_negative,
@@ -464,17 +464,12 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
     #        (ii) Additive substructure -- subtract holes within R
     #        (iii) Non-additive substructure -- we do no further hole subtraction
     # ---------------------------------------------------------------
-    def fill_jet_observables(self, event, hadrons_positive, hadrons_negative,
+    def find_jets_and_fill(self, event, hadrons_positive, hadrons_negative,
                              hadrons_positive_charged, hadrons_negative_charged,
                              pid_hadrons_positive, pid_hadrons_negative,
                              pid_hadrons_positive_charged, pid_hadrons_negative_charged,
                              jet_collection_label=''):
 
-        ev_weight = event.event_weight
-        pt_hat = event.pt_hat
-        vertex_x = event.vertex_x
-        vertex_y = event.vertex_y
-        #print('jet function - pt hat = ',pt_hat)
 
         # Set the appropriate lists of hadrons to input to the jet finding
         if jet_collection_label in ['', '_shower_recoil', '_constituent_subtraction']:
@@ -495,82 +490,104 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
                 jet_def.set_recombiner(recombiner)
             jet_selector = fj.SelectorPtMin(self.min_jet_pt) & fj.SelectorAbsRapMax(self.max_jet_y)
 
-
-            # Fill jets
+            # -- Charged jets - fill jets
+            cs_charged = fj.ClusterSequence(hadrons_for_jet_finding, jet_def)
+            jets_charged = fj.sorted_by_pt(cs_charged.inclusive_jets())
+            jets_selected_charged = jet_selector(jets_charged)
+            # -- full jets - fill jets
             cs = fj.ClusterSequence(hadrons_for_jet_finding, jet_def)
             jets = fj.sorted_by_pt(cs.inclusive_jets())
             jets_selected = jet_selector(jets)
-            #print('jets size = ',len(jets))
-            #print('jets selected size = ',len(jets_selected))
 
-            # loop over jets
-            for jet in jets_selected:
+            # fill histograms for charged jets
+            full_jet = False
+            [self.fill_jet_histograms(event, jet, hadrons_positive_charged, hadrons_negative_charged,
+                    pid_hadrons_positive_charged, pid_hadrons_negative_charged,
+                    jet_collection_label, full_jet) for jet in jets_selected]
+            # fill histograms for full jets
+            full_jet = True
+            [self.fill_jet_histograms(event, jet, hadrons_positive, hadrons_negative,
+                    pid_hadrons_positive, pid_hadrons_negative,
+                    jet_collection_label, full_jet) for jet in jets_selected]
 
-                #   For the shower+recoil case, we need to subtract the hole pt
-                #   For the negative recombiner case, we do not need to adjust the pt, but we want to keep track of the holes
-                holes_in_jet = []
-                if jet_collection_label in ['_shower_recoil', '_negative_recombiner']:
-                    for hadron in hadrons_negative:
-                        if jet.delta_R(hadron) < jetR:
-                            holes_in_jet.append(hadron)
-    
-                # Correct the pt of the jet, if applicable
-                # For pp or negative recombiner or constituent subtraction case, we do not need to adjust the pt
-                # For the shower+recoil case, we need to subtract the hole pt
-                if jet_collection_label in ['', '_negative_recombiner', '_constituent_subtraction']:
-                    jet_pt = jet_pt_uncorrected = jet.pt()
-                    jet_px = jet_px_uncorrected = jet.px()
-                    jet_py = jet_py_uncorrected = jet.py()
-                elif jet_collection_label in ['_shower_recoil']:
-                    negative_pt = 0.
-                    negative_px = 0.
-                    negative_py = 0.
-                    for hadron in holes_in_jet:
-                        negative_pt += hadron.pt()
-                        negative_px += hadron.px()
-                        negative_py += hadron.py()
-                    jet_pt_uncorrected = jet.pt()               # uncorrected pt: shower+recoil
-                    jet_px_uncorrected = jet.px()               # uncorrected pt: shower+recoil
-                    jet_py_uncorrected = jet.py()               # uncorrected pt: shower+recoil
-                    jet_pt = jet_pt_uncorrected - negative_pt   # corrected pt: shower+recoil-holes
-                    jet_px = jet_px_uncorrected - negative_px   # corrected pt: shower+recoil-holes
-                    jet_py = jet_py_uncorrected - negative_py   # corrected pt: shower+recoil-holes
-                    jet_pt_uncorrected = jet.pt()               # uncorrected pt: shower+recoil
-                    # rotate
+def fill_jet_histograms(event, jet, hadrons_positive, hadrons_negative,
+                    pid_hadrons_positive, pid_hadrons_negative,
+                    jet_collection_label, full_jet=True):
 
-                jet_px_rot, jet_py_rot, vertex_x_rot, vertex_y_rot, angle_rot = rotate_axes(jet_px, jet_py, vertex_x, vertex_y)
+    ev_weight = event.event_weight
+    pt_hat = event.pt_hat
+    vertex_x = event.vertex_x
+    vertex_y = event.vertex_y
+    #print('jet function - pt hat = ',pt_hat)
 
-                if jet_pt > self.frac_jet_pt_hat * pt_hat: 
-                    continue
-                if abs(vertex_y_rot) < 2:
+    # loop over jets
+    for jet in jets_selected:
 
-                    hname = f'hVertexXPtJetRotate_{jetR}{jet_collection_label}'
-                    getattr(self, hname).Fill(vertex_x_rot, jet_px_rot, ev_weight) 
+        #   For the shower+recoil case, we need to subtract the hole pt
+        #   For the negative recombiner case, we do not need to adjust the pt, but we want to keep track of the holes
+        holes_in_jet = []
+        if jet_collection_label in ['_shower_recoil', '_negative_recombiner']:
+            for hadron in hadrons_negative:
+                if jet.delta_R(hadron) < jetR:
+                    holes_in_jet.append(hadron)
+
+        # Correct the pt of the jet, if applicable
+        # For pp or negative recombiner or constituent subtraction case, we do not need to adjust the pt
+        # For the shower+recoil case, we need to subtract the hole pt
+        if jet_collection_label in ['', '_negative_recombiner', '_constituent_subtraction']:
+            jet_pt = jet_pt_uncorrected = jet.pt()
+            jet_px = jet_px_uncorrected = jet.px()
+            jet_py = jet_py_uncorrected = jet.py()
+        elif jet_collection_label in ['_shower_recoil']:
+            negative_pt = 0.
+            negative_px = 0.
+            negative_py = 0.
+            for hadron in holes_in_jet:
+                negative_pt += hadron.pt()
+                negative_px += hadron.px()
+                negative_py += hadron.py()
+            jet_pt_uncorrected = jet.pt()               # uncorrected pt: shower+recoil
+            jet_px_uncorrected = jet.px()               # uncorrected pt: shower+recoil
+            jet_py_uncorrected = jet.py()               # uncorrected pt: shower+recoil
+            jet_pt = jet_pt_uncorrected - negative_pt   # corrected pt: shower+recoil-holes
+            jet_px = jet_px_uncorrected - negative_px   # corrected pt: shower+recoil-holes
+            jet_py = jet_py_uncorrected - negative_py   # corrected pt: shower+recoil-holes
+            jet_pt_uncorrected = jet.pt()               # uncorrected pt: shower+recoil
+            # rotate
+
+        jet_px_rot, jet_py_rot, vertex_x_rot, vertex_y_rot, angle_rot = rotate_axes(jet_px, jet_py, vertex_x, vertex_y)
+
+        if jet_pt > self.frac_jet_pt_hat * pt_hat: 
+            continue
+        if abs(vertex_y_rot) < 2:
+
+            hname = f'hVertexXPtJetRotate_{jetR}{jet_collection_label}'
+            getattr(self, hname).Fill(vertex_x_rot, jet_px_rot, ev_weight) 
 
 
-                    #print('corr  : jet pt = {:.2f} jet px = {:.2f} jet py = {:.2f} jet pt from xy = {:.2f}'.format(jet_pt, jet_px, jet_py, math.sqrt(jet_px*jet_px + jet_py*jet_py)))
-                    #print('uncorr: jet pt = {:.2f} jet px = {:.2f} jet py = {:.2f}'.format(jet_pt_uncorrected, jet_px_uncorrected, jet_py_uncorrected))
-                    #print('not rotated: jet px = {:.2f} jet py = {:.2f} vertex x = {:.2f} vertex y = {:.2f}'.format(jet_px, jet_py, vertex_x, vertex_y))
-                    #print('rotated:     jet px = {:.2f} jet py = {:.2f} vertex x = {:.2f} vertex y = {:.2f}'.format(jet_px_rot, jet_py_rot, vertex_x_rot, vertex_y_rot))
+            #print('corr  : jet pt = {:.2f} jet px = {:.2f} jet py = {:.2f} jet pt from xy = {:.2f}'.format(jet_pt, jet_px, jet_py, math.sqrt(jet_px*jet_px + jet_py*jet_py)))
+            #print('uncorr: jet pt = {:.2f} jet px = {:.2f} jet py = {:.2f}'.format(jet_pt_uncorrected, jet_px_uncorrected, jet_py_uncorrected))
+            #print('not rotated: jet px = {:.2f} jet py = {:.2f} vertex x = {:.2f} vertex y = {:.2f}'.format(jet_px, jet_py, vertex_x, vertex_y))
+            #print('rotated:     jet px = {:.2f} jet py = {:.2f} vertex x = {:.2f} vertex y = {:.2f}'.format(jet_px_rot, jet_py_rot, vertex_x_rot, vertex_y_rot))
 
-                hname = f'hVertexXPtJetRotateAll_{jetR}{jet_collection_label}'
-                getattr(self, hname).Fill(vertex_x_rot, jet_px_rot, ev_weight) 
-    
-                # fragmentation
-                leading_track_pt = 0.
-                #if jet.pt() > 10:
-                    #print("jet pt = ",jet.pt())
-                for constituent in jet.constituents():
-                    hname = f'hFragmentation_{jetR}{jet_collection_label}'
-                    getattr(self, hname).Fill(jet.pt(), constituent.pt() / jet.pt(), ev_weight) 
-                    if constituent.pt() > leading_track_pt:
-                        leading_track_pt = constituent.pt()
-                    hname = f'hFragmentationHadron_{jetR}{jet_collection_label}'
-                    getattr(self, hname).Fill(constituent.pt(), constituent.pt() / jet.pt(), ev_weight) 
-                    #if constituent.pt() > 10:
-                        #print("constituent pt = ", constituent.pt()," jet pt = ", jet.pt(), " constituent status = ", constituent.user_index() )
-                hname = f'hFragmentationLeading_{jetR}{jet_collection_label}'
-                getattr(self, hname).Fill(jet.pt(), leading_track_pt / jet.pt(), ev_weight) 
+        hname = f'hVertexXPtJetRotateAll_{jetR}{jet_collection_label}'
+        getattr(self, hname).Fill(vertex_x_rot, jet_px_rot, ev_weight) 
+
+        # fragmentation
+        leading_track_pt = 0.
+        #if jet.pt() > 10:
+            #print("jet pt = ",jet.pt())
+        for constituent in jet.constituents():
+            hname = f'hFragmentation_{jetR}{jet_collection_label}'
+            getattr(self, hname).Fill(jet.pt(), constituent.pt() / jet.pt(), ev_weight) 
+            if constituent.pt() > leading_track_pt:
+                leading_track_pt = constituent.pt()
+            hname = f'hFragmentationHadron_{jetR}{jet_collection_label}'
+            getattr(self, hname).Fill(constituent.pt(), constituent.pt() / jet.pt(), ev_weight) 
+            #if constituent.pt() > 10:
+                #print("constituent pt = ", constituent.pt()," jet pt = ", jet.pt(), " constituent status = ", constituent.user_index() )
+        hname = f'hFragmentationLeading_{jetR}{jet_collection_label}'
+        getattr(self, hname).Fill(jet.pt(), leading_track_pt / jet.pt(), ev_weight) 
 
 
 
