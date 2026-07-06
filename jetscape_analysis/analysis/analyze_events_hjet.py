@@ -79,18 +79,9 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
             self.output_file = _input_filename.replace("final_state_partons", self.output_file)
 
         # Load observable blocks
-        self.hadron_observables = config['hadron']
-        self.hadron_correlation_observables = config['hadron_correlations']
-        self.inclusive_chjet_observables = config['inclusive_chjet']
-        self.inclusive_jet_observables = {}
         self.semi_inclusive_chjet_observables = {}
-        self.dijet_observables = {}
-        if 'inclusive_jet' in config:
-            self.inclusive_jet_observables = config['inclusive_jet']
         if 'semi_inclusive_chjet' in config:
             self.semi_inclusive_chjet_observables = config['semi_inclusive_chjet']
-        if 'dijet' in config:
-            self.dijet_observables = config['dijet']
 
         # pt hat selection
         self.frac_hadron_pt_hat = config['frac_hadron_pt_hat']
@@ -100,11 +91,10 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
         self.jet_R = config['jet_R']
         self.min_jet_pt = config['min_jet_pt']
         self.max_jet_y = config['max_jet_y']
-
-        # General grooming parameters'
-        self.grooming_settings = {}
-        if 'SoftDrop' in config:
-            self.grooming_settings = config['SoftDrop']
+#        self.low_trigger_range = config['low_trigger_range']
+#        self.high_trigger_range = config['high_trigger_range']
+        self.low_trigger_range = self.semi_inclusive_chjet_observables['IAA_alice']['low_trigger_range']
+        self.high_trigger_range = self.semi_inclusive_chjet_observables['IAA_alice']['high_trigger_range']
 
         # If AA, set different options for hole subtraction treatment
         if self.is_AA:
@@ -258,6 +248,41 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
                     h = ROOT.TH2F(hname, hname, 60, 0, 300, 30, 0, 1)
                     h.Sumw2()
                     setattr(self, hname, h)
+
+        bins = np.array(self.low_trigger_range + self.high_trigger_range).astype(np.float64)
+        hname = f'semi_inclusive_chjet_IAA_pt_alice_trigger_pt'
+        h = ROOT.TH1F(hname, hname, 3, bins)
+        h.Sumw2()
+        setattr(self, hname, h)
+
+
+        for jet_collection_label in self.jet_collection_labels:
+            for jetR in self.jet_R:
+                hname = f'semi_inclusive_chjet_IAA_pt_alice_R{jetR}_highTrigger{jet_collection_label}'
+                h = ROOT.TH1F(hname, hname, 200, 0, 200)
+                h.Sumw2()
+                setattr(self, hname, h)
+                hname = f'semi_inclusive_chjet_IAA_pt_alice_R{jetR}_highTrigger{jet_collection_label}_unsubtracted'
+                h = ROOT.TH1F(hname, hname, 200, 0, 200)
+                h.Sumw2()
+                setattr(self, hname, h)
+                hname = f'semi_inclusive_chjet_dphi_alice_R{jetR}_highTrigger{jet_collection_label}'
+                h = ROOT.TH2F(hname, hname, 20, 0, 200, 100, 0, np.pi)
+                h.Sumw2()
+                setattr(self, hname, h)
+                hname = f'semi_inclusive_chjet_IAA_pt_alice_R{jetR}_lowTrigger{jet_collection_label}'
+                h = ROOT.TH1F(hname, hname, 200, 0, 200)
+                h.Sumw2()
+                setattr(self, hname, h)
+                hname = f'semi_inclusive_chjet_IAA_pt_alice_R{jetR}_lowTrigger{jet_collection_label}_unsubtracted'
+                h = ROOT.TH1F(hname, hname, 200, 0, 200)
+                h.Sumw2()
+                setattr(self, hname, h)
+                hname = f'semi_inclusive_chjet_dphi_alice_R{jetR}_lowTrigger{jet_collection_label}'
+                h = ROOT.TH2F(hname, hname, 20, 0, 200, 100, 0, np.pi)
+                h.Sumw2()
+                setattr(self, hname, h)
+
 
 
     # ---------------------------------------------------------------
@@ -493,7 +518,7 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
             jet_selector = fj.SelectorPtMin(self.min_jet_pt) & fj.SelectorAbsRapMax(self.max_jet_y)
 
             # -- Charged jets - fill jets
-            cs_charged = fj.ClusterSequence(hadrons_for_jet_finding, jet_def)
+            cs_charged = fj.ClusterSequence(hadrons_for_jet_finding_charged, jet_def)
             jets_charged = fj.sorted_by_pt(cs_charged.inclusive_jets())
             jets_selected_charged = jet_selector(jets_charged)
             # -- full jets - fill jets
@@ -511,6 +536,10 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
             self.fill_jet_histograms(event, jets_selected, jetR, hadrons_positive, hadrons_negative,
                     pid_hadrons_positive, pid_hadrons_negative,
                     jet_collection_label, full_jet)
+            self.fill_semi_inclusive_chjet_histograms(event, jets_selected, hadrons_for_jet_finding_charged, hadrons_negative_charged,
+                    pid_hadrons_positive_charged,
+                    jetR, jet_collection_label)
+
 
     def fill_jet_histograms(self, event, jets_selected, jetR, hadrons_positive, hadrons_negative,
                         pid_hadrons_positive, pid_hadrons_negative,
@@ -595,7 +624,126 @@ class AnalyzeJetscapeEvents_STAT(analyze_events_base_STAT.AnalyzeJetscapeEvents_
             getattr(self, hname).Fill(jet.pt(), leading_track_pt / jet.pt(), ev_weight) 
 
 
+    # ---------------------------------------------------------------
+    # Fill semi-inclusive charged jet observables modified from analyse_events_STAT
+    # ---------------------------------------------------------------
+    def fill_semi_inclusive_chjet_histograms(self, event, jets_selected, hadrons_for_jet_finding, hadrons_negative_charged, pid_hadrons_positive_charged, jetR, jet_collection_label=''):
 
+        ev_weight = event.event_weight
+        # split events into signal and reference-classed events
+        # majority signal to optimise stat. unc.
+        frac_signal = 0.8
+        is_signal_event = True
+        if random.random() > frac_signal:
+            is_signal_event = False
+
+        # Jet yield and Delta phi
+        #   Hole treatment:
+        #    - For shower_recoil case, correct the pt only (and also store unsubtracted pt)
+        #    - For negative_recombiner case, no subtraction is needed
+        #    - For constituent_subtraction, no subtraction is needed
+
+        pt_IAA = self.semi_inclusive_chjet_observables['IAA']['pt']
+        pt_dphi = self.semi_inclusive_chjet_observables['dphi']['pt']
+
+        if self.sqrts == 2760 or self.sqrts == 5020:
+            hadron_eta_cut = self.semi_inclusive_chjet_observables['IAA_alice']['hadron_eta_cut']
+            hjet_low_trigger_range = self.semi_inclusive_chjet_observables['IAA_alice']['low_trigger_range']
+            hjet_high_trigger_range = self.semi_inclusive_chjet_observables['IAA_alice']['high_trigger_range']
+            eta_cut_R = self.semi_inclusive_chjet_observables['IAA_alice']['eta_cut_R'] 
+            centrality = self.semi_inclusive_chjet_observables['IAA_alice']['centrality']
+        elif self.sqrts == 200:
+            hadron_eta_cut = self.semi_inclusive_chjet_observables['IAA_star']['hadron_eta_cut']
+            hjet_low_trigger_range = self.semi_inclusive_chjet_observables['IAA_star']['low_trigger_range']
+            hjet_high_trigger_range = self.semi_inclusive_chjet_observables['IAA_star']['high_trigger_range']
+            eta_cut_R = self.semi_inclusive_chjet_observables['IAA_star']['eta_cut_R'] 
+            centrality = self.semi_inclusive_chjet_observables['IAA_star']['centrality']
+
+        trigger_array_hjet = []
+
+        for hadron in hadrons_for_jet_finding:
+
+            #pid = pid_hadrons_positive_charged[np.abs(hadron.user_index())-1]
+            #charge_pid = charge(pid)
+            #print('hadron user index = ', hadron.user_index(), ' charge = ', charge_pid, ' pid = ', pid, ' pt = ', hadron.pt(), ' eta = ', hadron.eta())
+
+            if jet_collection_label in ['_negative_recombiner'] and hadron.user_index() < 0:
+                continue
+
+            if abs(hadron.eta()) < hadron_eta_cut:
+
+                # Search for hadron trigger
+                if hjet_low_trigger_range[0] < hadron.pt() < hjet_low_trigger_range[1] and not is_signal_event:
+                    trigger_array_hjet.append(hadron)
+                if hjet_high_trigger_range[0] < hadron.pt() < hjet_high_trigger_range[1] and is_signal_event:
+                    trigger_array_hjet.append(hadron)
+
+        if len(trigger_array_hjet) > 0:
+
+            # random selection of the trigger, since we may have more than one found in the event
+            trigger = trigger_array_hjet[random.randrange(len(trigger_array_hjet))]
+
+            # Record hadron pt for trigger normalization
+            # NOTE: This will record the hadron trigger even if it's not used in the IAA. However,
+            #       this is fine because we account for the difference in low and high trigger ranges
+            #       when we construct the histograms.
+            if jetR == min(self.semi_inclusive_chjet_observables['IAA']['jet_R']):
+
+                hname = f'semi_inclusive_chjet_IAA_pt_alice_trigger_pt'
+                getattr(self, hname).Fill(trigger.pt(), ev_weight) 
+
+            # Search for recoil jets
+            for jet in jets_selected:
+                if abs(jet.eta()) < (eta_cut_R - jetR):
+
+                    if jet_collection_label in ['_shower_recoil']:
+                        # Get the corrected jet pt: shower+recoil-holes
+                        jet_pt_unsubtracted = jet.pt()
+                        jet_pt_holes = 0
+                        for temp_hadron in hadrons_negative_charged:
+                            if jet.delta_R(temp_hadron) < jetR:
+                                jet_pt_holes += temp_hadron.pt()
+                        jet_pt = jet_pt_unsubtracted - jet_pt_holes
+                    else:
+                        jet_pt = jet_pt_unsubtracted = jet.pt()
+
+                    if self.centrality_accepted(centrality):
+                        if is_signal_event:
+                            if jetR in self.semi_inclusive_chjet_observables['IAA']['jet_R']:
+                                if np.abs(jet.delta_phi_to(trigger)) > (np.pi - 0.6):
+                                    if pt_IAA[0] < jet_pt < pt_IAA[1]:
+
+                                        hname = f'semi_inclusive_chjet_IAA_pt_alice_R{jetR}_highTrigger{jet_collection_label}'
+                                        getattr(self, hname).Fill(jet_pt, ev_weight) 
+                                        if jet_collection_label in ['_shower_recoil']:
+                                            hname = f'semi_inclusive_chjet_IAA_pt_alice_R{jetR}_highTrigger{jet_collection_label}_unsubtracted'
+                                            getattr(self, hname).Fill(jet_pt_unsubtracted, ev_weight) 
+                                            #self.observable_dict_event[f'semi_inclusive_chjet_IAA_pt_alice_R{jetR}_highTrigger{jet_collection_label}_unsubtracted'].append(jet_pt_unsubtracted)
+
+                            if jetR in self.semi_inclusive_chjet_observables['dphi']['jet_R']:
+                                if pt_dphi[0] < jet_pt < pt_dphi[-1]:
+
+                                    hname = f'semi_inclusive_chjet_dphi_alice_R{jetR}_highTrigger{jet_collection_label}'
+                                    getattr(self, hname).Fill(jet_pt, trigger.delta_phi_to(jet), ev_weight) 
+
+                        else:
+
+                            if jetR in self.semi_inclusive_chjet_observables['IAA']['jet_R']:
+                                if np.abs(jet.delta_phi_to(trigger)) > (np.pi - 0.6):
+                                    if pt_IAA[0] < jet_pt < pt_IAA[1]:
+
+                                        hname = f'semi_inclusive_chjet_IAA_pt_alice_R{jetR}_lowTrigger{jet_collection_label}'
+                                        getattr(self, hname).Fill(jet_pt, ev_weight) 
+                                        if jet_collection_label in ['_shower_recoil']:
+                                            hname = f'semi_inclusive_chjet_IAA_pt_alice_R{jetR}_lowTrigger{jet_collection_label}_unsubtracted'
+                                            getattr(self, hname).Fill(jet_pt_unsubtracted, ev_weight) 
+                                            #self.observable_dict_event[f'semi_inclusive_chjet_IAA_pt_alice_R{jetR}_highTrigger{jet_collection_label}_unsubtracted'].append(jet_pt_unsubtracted)
+
+                            if jetR in self.semi_inclusive_chjet_observables['dphi']['jet_R']:
+                                if pt_dphi[0] < jet_pt < pt_dphi[-1]:
+
+                                    hname = f'semi_inclusive_chjet_dphi_alice_R{jetR}_lowTrigger{jet_collection_label}'
+                                    getattr(self, hname).Fill(jet_pt, trigger.delta_phi_to(jet), ev_weight) 
 
 
 def rotate_axes(px, py, vertex_x, vertex_y):
@@ -647,16 +795,16 @@ def angle_between(v1, v2):
     # ---------------------------------------------------------------
     # Compute electric charge from pid
     # ---------------------------------------------------------------
-    def charge(self, pid):
+def charge(pid):
 
-        if pid in [11, 13, -211, -321, -2212, -3222, 3112, 3312, 3334]:
-            return -1.
-        elif pid in [-11, -13, 211, 321, 2212, 3222, -3112, -3312, -3334]:
-            return 1.
-        elif pid in [22, 111, 2112]:
-            return 0.
-        else:
-            sys.exit(f'failed to compute charge of pid {pid}')
+    if pid in [11, 13, -211, -321, -2212, -3222, 3112, 3312, 3334]:
+        return -1.
+    elif pid in [-11, -13, 211, 321, 2212, 3222, -3112, -3312, -3334]:
+        return 1.
+    elif pid in [22, 111, 2112]:
+        return 0.
+    else:
+        sys.exit(f'failed to compute charge of pid {pid}')
 
 ##################################################################
 if __name__ == "__main__":

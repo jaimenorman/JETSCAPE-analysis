@@ -164,8 +164,8 @@ class AnalyzeJetscapeEvents_BaseSTAT(common_base.CommonBase):
                         msg = "Running AA, there is no run info file, and event-by-event centrality is not available, so we are unable to proceed. Please check configuration"
                         raise ValueError(msg)
                     self.centrality = [int(np.floor(event['centrality'])), int(np.ceil(event['centrality']))]  # Dynamically set centrality; values are passed from the parquet file
-                else:
-                    self.centrality = self.default_centrality  # Use fixed centrality; values are passed from the Run_info.yaml file
+            #    else:
+            #        self.centrality = self.default_centrality  # Use fixed centrality; values are passed from the Run_info.yaml file
 
             # Call user-defined function to analyze event
             self.analyze_event(event)
